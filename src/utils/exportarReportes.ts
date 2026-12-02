@@ -6,6 +6,7 @@ import {
   ReporteExistenciasResponse,
   ReporteVentasResponse,
 } from '../services/reportes.service';
+import { Venta } from '../services/ventas.service';
 import { formatearFechaHora, formatearMoneda } from './formato';
 
 const COLOR_PRIMARIO: [number, number, number] = [253, 55, 6];
@@ -25,6 +26,7 @@ function dibujarEncabezadoPDF(
   doc: jsPDF,
   titulo: string,
   subtituloFiltros: string,
+  etiquetaSubtitulo = 'Filtros aplicados',
 ): number {
   const ancho = doc.internal.pageSize.getWidth();
 
@@ -62,7 +64,7 @@ function dibujarEncabezadoPDF(
 
   doc.setFontSize(8.5);
   doc.setTextColor(...COLOR_OSCURO);
-  doc.text(`Filtros aplicados: ${subtituloFiltros}`, 14, 30);
+  doc.text(`${etiquetaSubtitulo}: ${subtituloFiltros}`, 14, 30);
 
   return 35;
 }
@@ -99,7 +101,10 @@ function dibujarResumenKpisPDF(
   return startY + 21;
 }
 
-function dibujarPiePaginasPDF(doc: jsPDF): void {
+function dibujarPiePaginasPDF(
+  doc: jsPDF,
+  descripcion = 'Librería TOFOR — Reporte oficial generado por el sistema',
+): void {
   const totalPaginas = doc.getNumberOfPages();
   const ancho = doc.internal.pageSize.getWidth();
   const alto = doc.internal.pageSize.getHeight();
@@ -111,7 +116,7 @@ function dibujarPiePaginasPDF(doc: jsPDF): void {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...COLOR_GRIS);
-    doc.text('Librería TOFOR — Reporte oficial generado por el sistema', 14, alto - 7);
+    doc.text(descripcion, 14, alto - 7);
     doc.text(`Página ${i} de ${totalPaginas}`, ancho - 14, alto - 7, {
       align: 'right',
     });
@@ -756,4 +761,137 @@ export function exportarAbastecimientoExcel(
   XLSX.utils.book_append_sheet(wb, hojaCompras, 'Detalle Compras');
 
   XLSX.writeFile(wb, `reporte-abastecimiento-tofor-${obtenerSelloArchivo()}.xlsx`);
+}
+
+/* ==========================================================================
+   4. COMPROBANTE DE VENTA
+   ========================================================================== */
+
+export function exportarComprobantePDF(venta: Venta): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const cliente = venta.nombre_cliente || 'General (Mostrador)';
+  const nitCliente = venta.nit_cliente || 'S/N';
+  const tipoCliente = venta.tipo_cliente || '—';
+  const descuento = Number(venta.monto_descuento ?? 0);
+  const subtotalDetalles = (venta.detalles ?? []).reduce(
+    (sum, d) => sum + Number(d.subtotal ?? 0),
+    0,
+  );
+  const subtotal = subtotalDetalles > 0
+    ? subtotalDetalles
+    : Number(venta.monto_total ?? 0) + descuento;
+
+  let y = dibujarEncabezadoPDF(
+    doc,
+    `NOTA DE VENTA #${venta.id_venta ?? ''}`,
+    `Fecha: ${formatearFechaHora(venta.fecha_hora)} | Cliente: ${cliente} | NIT/CI: ${nitCliente}`,
+    'Comprobante',
+  );
+
+  y = dibujarResumenKpisPDF(doc, y, [
+    { etiqueta: 'Total Cobrado', valor: formatearMoneda(venta.monto_total) },
+    { etiqueta: 'Método de Pago', valor: String(venta.metodo_pago) },
+    { etiqueta: 'Estado de Pago', valor: String(venta.estado_pago) },
+    { etiqueta: 'Tipo de Venta', valor: String(venta.tipo_venta) },
+  ]);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...COLOR_OSCURO);
+  doc.text('Datos del Comprobante', 14, y);
+  y += 3;
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Dato', 'Valor', 'Dato', 'Valor']],
+    body: [
+      ['Cliente', cliente, 'NIT/CI', nitCliente],
+      ['Vendedor', venta.nombre_usuario || '—', 'Tipo Cliente', tipoCliente],
+      [
+        'Método de Pago',
+        String(venta.metodo_pago),
+        'Estado',
+        String(venta.estado_pago),
+      ],
+      [
+        'Tipo de Venta',
+        String(venta.tipo_venta),
+        'N° Venta',
+        `#${venta.id_venta ?? ''}`,
+      ],
+    ],
+    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    headStyles: { fillColor: COLOR_OSCURO, textColor: 255 },
+    columnStyles: {
+      0: { cellWidth: 30, fontStyle: 'bold' },
+      2: { cellWidth: 30, fontStyle: 'bold' },
+    },
+    margin: { left: 14, right: 14 },
+  });
+
+  y = obtenerFinalY(doc, y) + 8;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...COLOR_OSCURO);
+  doc.text('Detalle de Productos', 14, y);
+  y += 3;
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Producto', 'Cantidad', 'Precio Unitario', 'Subtotal']],
+    body: (venta.detalles ?? []).map((d) => [
+      d.nombre_producto || `Producto #${d.id_producto}`,
+      String(d.cantidad),
+      formatearMoneda(d.precio_aplicado),
+      formatearMoneda(d.subtotal),
+    ]),
+    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    headStyles: { fillColor: COLOR_PRIMARIO, textColor: 255 },
+    columnStyles: {
+      1: { halign: 'center', cellWidth: 24 },
+      2: { halign: 'right' },
+      3: { halign: 'right', fontStyle: 'bold' },
+    },
+    margin: { left: 14, right: 14, bottom: 18 },
+  });
+
+  y = obtenerFinalY(doc, y) + 8;
+
+  const filasCobro: string[][] = [
+    ['Subtotal', formatearMoneda(subtotal)],
+  ];
+  if (descuento > 0) {
+    filasCobro.push(['Descuento', `-${formatearMoneda(descuento)}`]);
+  }
+  if (venta.metodo_pago === 'Efectivo' && venta.monto_efectivo != null) {
+    filasCobro.push(['Efectivo Recibido', formatearMoneda(venta.monto_efectivo)]);
+    filasCobro.push(['Vuelto', formatearMoneda(venta.monto_cambio ?? 0)]);
+  }
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Resumen de Cobro', 'Importe']],
+    body: filasCobro,
+    foot: [['TOTAL COBRADO', formatearMoneda(venta.monto_total)]],
+    styles: { fontSize: 9, cellPadding: 3 },
+    headStyles: { fillColor: COLOR_OSCURO, textColor: 255 },
+    footStyles: {
+      fillColor: COLOR_FONDO_SUAVE,
+      textColor: COLOR_OSCURO,
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 60 },
+      1: { halign: 'right', fontStyle: 'bold' },
+    },
+    margin: { left: 14, right: 14, bottom: 18 },
+  });
+
+  dibujarPiePaginasPDF(
+    doc,
+    'Librería TOFOR — Comprobante de venta generado por el sistema',
+  );
+  doc.save(`comprobante-venta-tofor-${venta.id_venta ?? 'sin-id'}.pdf`);
 }

@@ -39,6 +39,7 @@ import { usuariosService, Usuario } from '../../services/usuarios.service';
 import { useContextoAuth } from '../../context/ContextoAuth';
 import { formatearMoneda, formatearFechaHora } from '../../utils/formato';
 import { aNumero } from '../../utils/consulta';
+import { exportarComprobantePDF } from '../../utils/exportarReportes';
 
 interface LineaForm {
   id_producto: string;
@@ -304,6 +305,19 @@ export const Ventas: React.FC = () => {
       setDetalle(completa);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'No se pudo cargar el detalle.', 'error');
+    }
+  };
+
+  const descargarComprobante = () => {
+    if (!detalle) return;
+    try {
+      exportarComprobantePDF(detalle);
+      showToast('Comprobante PDF descargado.');
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'No se pudo generar el comprobante.',
+        'error',
+      );
     }
   };
 
@@ -1357,9 +1371,9 @@ export const Ventas: React.FC = () => {
           <button
             type="button"
             className={`${styles.btn} ${styles.btnPrimary} ${vStyles.printBtnResponsive}`}
-            onClick={() => window.print()}
+            onClick={descargarComprobante}
           >
-            <Printer size={16} /> Imprimir / Guardar PDF
+            <Printer size={16} /> Descargar comprobante PDF
           </button>
         }
       >
