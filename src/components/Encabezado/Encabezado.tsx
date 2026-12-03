@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Bell, ChevronDown, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
+import { Bell, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useContextoAuth } from '../../context/ContextoAuth';
 import { RolUsuario } from '../../services/usuarios.service';
 import { useNotificacionesStock } from '../../hooks/useNotificacionesStock';
@@ -24,19 +24,14 @@ function obtenerIniciales(nombre: string): string {
   return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
 }
 
-export const Header: React.FC<HeaderProps> = ({
-  searchQuery,
-  onSearchChange,
-  onIrAStock,
-}) => {
+export const Header: React.FC<HeaderProps> = ({ onIrAStock }) => {
   const { usuario } = useContextoAuth();
-  const [currency, setCurrency] = useState<'BOL' | 'USD' | 'ARG'>('BOL');
   const [showNotifications, setShowNotifications] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { alertas, totalAlertas, cargando } = useNotificacionesStock();
 
-  // Cerrar el menú flotante al hacer clic fuera
+  // Cerrar el menú flotante al hacer clic fuera o con la tecla Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -47,17 +42,21 @@ export const Header: React.FC<HeaderProps> = ({
       }
     }
 
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setShowNotifications(false);
+      }
+    }
+
     if (showNotifications) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [showNotifications]);
-
-  const toggleCurrency = () => {
-    setCurrency((prev) => (prev === 'BOL' ? 'USD' : prev === 'USD' ? 'ARG' : 'BOL'));
-  };
 
   const nombreVisible = usuario?.nombre_completo ?? 'Usuario';
   const rolVisible = usuario?.rol ? ETIQUETA_ROL[usuario.rol] : 'Sesión activa';
@@ -68,35 +67,13 @@ export const Header: React.FC<HeaderProps> = ({
       <div className={styles.brandInfo}>
         <div className={styles.titleRow}>
           <h1 className={styles.mainTitle}>EduStock</h1>
-          <span className={styles.seasonBadge}>Temporada Escolar</span>
         </div>
         <p className={styles.subtitle}>Control de Stock, Material y Ventas en Mostrador</p>
       </div>
 
       <div className={styles.actionsGroup}>
-        {/* Currency Switcher */}
-        <button
-          className={styles.currencyPill}
-          onClick={toggleCurrency}
-          title="Cambiar divisa"
-        >
-          <span className={styles.currencyIcon}>€</span>
-          <span>{currency} ({currency === 'BOL' ? 'Bs' : currency === 'USD' ? '$' : '$'})</span>
-          <ChevronDown size={14} />
-        </button>
 
-        {/* Global Search Bar */}
-        <div className={styles.searchContainer}>
-          <Search size={16} className={styles.searchIcon} />
-          <input
-            type="text"
-            className={styles.searchInput}
-            placeholder="Buscar producto, SKU, categoría..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            aria-label="Buscar producto o SKU"
-          />
-        </div>
+        
 
         {/* Notification Bell con Dropdown */}
         <div className={styles.notificationWrapper} ref={dropdownRef}>
@@ -108,6 +85,8 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'Sin alertas de existencias'
             }
             aria-label="Notificaciones de existencias"
+            aria-haspopup="true"
+            aria-expanded={showNotifications}
             onClick={() => setShowNotifications((prev) => !prev)}
           >
             <Bell size={18} />
@@ -196,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span>{iniciales}</span>
           </div>
           <div className={styles.userDetails}>
-            <span className={styles.userName}>{nombreVisible}</span>
+            <span className={styles.userName} title={nombreVisible}>{nombreVisible}</span>
             <span className={styles.userRole}>{rolVisible}</span>
           </div>
         </div>

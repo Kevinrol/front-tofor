@@ -28,6 +28,7 @@ export interface Venta {
   monto_efectivo?: number | null;
   monto_cambio?: number | null;
   estado_pago: EstadoPagoVenta | string;
+  motivo_anulacion?: string | null;
   detalles?: DetalleVenta[];
   nombre_usuario?: string;
   nombre_cliente?: string;
@@ -59,6 +60,11 @@ export interface VentaUpdatePayload {
   monto_efectivo?: number;
 }
 
+export interface AnularVentaPayload {
+  motivo: string;
+  id_usuario?: number;
+}
+
 export interface VentasFiltros {
   desde?: string;
   hasta?: string;
@@ -79,6 +85,7 @@ export const ventasService = {
   update: (id: number, data: VentaUpdatePayload) =>
     api.patch<Venta>(`/ventas/${id}`, data),
 
-  remove: (id: number) => api.delete<Venta>(`/ventas/${id}`),
+  remove: (id: number, data: AnularVentaPayload) =>
+    api.delete<Venta>(`/ventas/${id}`, data),
 };
 

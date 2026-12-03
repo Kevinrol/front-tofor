@@ -9,6 +9,9 @@ export interface DetalleCompraProveedor {
   id_detalle_pedido?: number | null;
   id_producto: number;
   cantidad_recibida: number;
+  unidad_compra?: string;
+  factor_conversion?: number;
+  unidades_totales?: number;
   precio_costo_unitario: number;
   subtotal: number;
   nombre_producto?: string;
@@ -38,6 +41,8 @@ export interface DetalleCompraPayload {
   id_producto: number;
   id_detalle_pedido?: number;
   cantidad_recibida: number;
+  unidad_compra?: string;
+  factor_conversion?: number;
   precio_costo_unitario: number;
 }
 

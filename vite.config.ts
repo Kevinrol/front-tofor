@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     allowedHosts: [
-      'double-whale-daily-commonwealth.trycloudflare.com'
+      'aka-automobile-restored-demonstrate.trycloudflare.com'
     ],
     port: 5173,
     open: false,

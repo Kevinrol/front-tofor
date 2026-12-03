@@ -16,7 +16,9 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import styles from '../../styles/crud.module.css';
+import cStyles from './ComprasProveedor.module.css';
 import { Modal } from '../../components/Modal/Modal';
+import { ProductoUnidadesModal } from '../productos/ProductoUnidadesModal';
 import { Toast } from '../../components/Toast/Toast';
 import { Paginador } from '../../components/Paginador/Paginador';
 import { useToast } from '../../hooks/useToast';
@@ -36,7 +38,30 @@ import { aNumero } from '../../utils/consulta';
 interface LineaForm {
   id_producto: string;
   cantidad_recibida: string;
+  unidad_compra: string;
+  factor_conversion: string;
   precio_costo_unitario: string;
+}
+
+const UNIDADES_FIJAS_COMPRA: Record<string, number> = {
+  unidad: 1,
+  'media docena': 6,
+  docena: 12,
+};
+
+function esUnidadFijaCompra(nombre: string): boolean {
+  return UNIDADES_FIJAS_COMPRA[nombre.trim().toLowerCase()] !== undefined;
+}
+
+function obtenerFactorUnidadCompra(prod: Producto | undefined, nombreUnidad: string): number {
+  const clave = nombreUnidad.trim().toLowerCase();
+  if (UNIDADES_FIJAS_COMPRA[clave] !== undefined) {
+    return UNIDADES_FIJAS_COMPRA[clave];
+  }
+  const encontrada = prod?.unidades?.find(
+    (u) => u.nombre_unidad.trim().toLowerCase() === clave,
+  );
+  return encontrada ? Math.max(1, Number(encontrada.cantidad_unidades)) : 1;
 }
 
 interface FormState {
@@ -47,7 +72,13 @@ interface FormState {
   detalles: LineaForm[];
 }
 
-const LINEA_VACIA: LineaForm = { id_producto: '', cantidad_recibida: '1', precio_costo_unitario: '' };
+const LINEA_VACIA: LineaForm = {
+  id_producto: '',
+  cantidad_recibida: '1',
+  unidad_compra: 'Unidad',
+  factor_conversion: '1',
+  precio_costo_unitario: '',
+};
 
 const FORM_VACIO: FormState = {
   id_proveedor: '',
@@ -77,6 +108,10 @@ export const ComprasProveedor: React.FC = () => {
   const [editando, setEditando] = useState<CompraProveedor | null>(null);
   const [detalle, setDetalle] = useState<CompraProveedor | null>(null);
   const [pedidoAsociado, setPedidoAsociado] = useState<PedidoProveedor | null>(null);
+  const [unidadesModalLinea, setUnidadesModalLinea] = useState<{
+    index: number;
+    producto: Producto;
+  } | null>(null);
   const [form, setForm] = useState<FormState>(FORM_VACIO);
 
   const [search, setSearch] = useState('');
@@ -123,12 +158,13 @@ export const ComprasProveedor: React.FC = () => {
 
   const totalEstimado = useMemo(
     () =>
-      form.detalles.reduce(
-        (acc, linea) =>
-          acc + (Number(linea.cantidad_recibida) || 0) * (Number(linea.precio_costo_unitario) || 0),
-        0
-      ),
-    [form.detalles]
+      form.detalles.reduce((acc, linea) => {
+        const cant = Number(linea.cantidad_recibida) || 0;
+        const factor = Math.max(1, Number(linea.factor_conversion) || 1);
+        const costo = Number(linea.precio_costo_unitario) || 0;
+        return acc + cant * factor * costo;
+      }, 0),
+    [form.detalles],
   );
 
   const proveedorSeleccionado = useMemo(() => {
@@ -313,10 +349,21 @@ export const ComprasProveedor: React.FC = () => {
           const l = form.detalles[i];
           if (!l.id_producto) continue;
           const cant = aNumero(l.cantidad_recibida);
+          const factor = aNumero(l.factor_conversion);
           const costo = aNumero(l.precio_costo_unitario);
 
           if (cant === undefined || cant <= 0) {
             showToast(`Línea #${i + 1}: La cantidad recibida debe ser mayor a 0.`, 'error');
+            setSaving(false);
+            return;
+          }
+          if (!l.unidad_compra.trim()) {
+            showToast(`Línea #${i + 1}: Selecciona una unidad o presentación de compra.`, 'error');
+            setSaving(false);
+            return;
+          }
+          if (factor === undefined || !Number.isInteger(factor) || factor < 1) {
+            showToast(`Línea #${i + 1}: La equivalencia en unidades por presentación debe ser un entero mayor o igual a 1.`, 'error');
             setSaving(false);
             return;
           }
@@ -331,10 +378,18 @@ export const ComprasProveedor: React.FC = () => {
           .map((linea) => ({
             id_producto: aNumero(linea.id_producto),
             cantidad_recibida: aNumero(linea.cantidad_recibida),
+            unidad_compra: linea.unidad_compra.trim() || 'Unidad',
+            factor_conversion: Math.max(1, Math.floor(aNumero(linea.factor_conversion) ?? 1)),
             precio_costo_unitario: aNumero(linea.precio_costo_unitario),
           }))
           .filter(
-            (d): d is { id_producto: number; cantidad_recibida: number; precio_costo_unitario: number } =>
+            (d): d is {
+              id_producto: number;
+              cantidad_recibida: number;
+              unidad_compra: string;
+              factor_conversion: number;
+              precio_costo_unitario: number;
+            } =>
               d.id_producto !== undefined &&
               d.cantidad_recibida !== undefined &&
               d.cantidad_recibida > 0 &&
@@ -355,7 +410,7 @@ export const ComprasProveedor: React.FC = () => {
           detalles,
         };
         await comprasService.create(payload);
-        showToast('Compra registrada y stock incrementado.');
+        showToast('Compra registrada y stock actualizado.');
       }
       setModalOpen(false);
       await cargar();
@@ -657,7 +712,10 @@ export const ComprasProveedor: React.FC = () => {
                             lineHeight: 1.3,
                           }}
                           title={c.detalles
-                            .map((d) => `${d.nombre_producto ?? 'Item'} (${d.cantidad_recibida})`)
+                            .map(
+                              (d) =>
+                                `${d.nombre_producto ?? 'Item'} (${d.cantidad_recibida} ${d.unidad_compra || 'u.'})`,
+                            )
                             .join(', ')}
                         >
                           <span style={{ color: 'var(--color-text-muted)', fontWeight: 500 }}>
@@ -745,7 +803,7 @@ export const ComprasProveedor: React.FC = () => {
         open={modalOpen}
         title={editando ? `Editar Compra #${editando.id_compra}` : 'Nueva Compra a Proveedor'}
         onClose={() => setModalOpen(false)}
-        width={editando ? 480 : 780}
+        width={editando ? 480 : 880}
         footer={
           <>
             <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setModalOpen(false)}>
@@ -873,82 +931,193 @@ export const ComprasProveedor: React.FC = () => {
                 </button>
               </div>
 
-              <div className={`${styles.lineRow} ${styles.lineRowHead}`}>
+              <div className={cStyles.lineRowCompraHead}>
                 <span>Producto</span>
-                <span>Cantidad</span>
-                <span>Costo unit.</span>
+                <span>Cant.</span>
+                <span>Unidad</span>
+                <span>u./paq.</span>
+                <span>Costo unit. (u.)</span>
                 <span>Subtotal</span>
                 <span />
               </div>
 
               {form.detalles.map((linea, index) => {
+                const prodActual = productos.find((p) => String(p.id_producto) === linea.id_producto);
+                const unidadesOpcionalesProd = (prodActual?.unidades || []).filter((u) => {
+                  const n = u.nombre_unidad.trim().toLowerCase();
+                  return n !== 'unidad' && n !== 'media docena' && n !== 'docena';
+                });
+                const esPersonalizada =
+                  linea.unidad_compra.trim() !== '' &&
+                  !esUnidadFijaCompra(linea.unidad_compra) &&
+                  !unidadesOpcionalesProd.some(
+                    (u) => u.nombre_unidad.trim().toLowerCase() === linea.unidad_compra.trim().toLowerCase(),
+                  );
+                const unidadBloqueada = esUnidadFijaCompra(linea.unidad_compra);
+                const totalUnidadesSueltas =
+                  (Number(linea.cantidad_recibida) || 0) * Math.max(1, Number(linea.factor_conversion) || 1);
                 const subtotal =
-                  (Number(linea.cantidad_recibida) || 0) * (Number(linea.precio_costo_unitario) || 0);
+                  totalUnidadesSueltas * (Number(linea.precio_costo_unitario) || 0);
+
                 return (
-                  <div key={index} className={styles.lineRow}>
-                    <select
-                      className={styles.select}
-                      value={linea.id_producto}
-                      onChange={(e) => {
-                        const id = e.target.value;
-                        const prod = productos.find((p) => String(p.id_producto) === id);
-                        actualizarLinea(index, {
-                          id_producto: id,
-                          precio_costo_unitario:
-                            prod && (!linea.precio_costo_unitario || linea.precio_costo_unitario === '0')
-                              ? String(Number(prod.precio_compra) > 0 ? prod.precio_compra : prod.precio)
-                              : linea.precio_costo_unitario,
-                        });
-                      }}
-                      disabled={!form.id_proveedor}
-                    >
-                      <option value="">
-                        {!form.id_proveedor
-                          ? '— Selecciona un proveedor primero —'
-                          : productosProveedor.length === 0
-                          ? '— Proveedor sin productos asociados —'
-                          : 'Seleccionar producto'}
-                      </option>
-                      {productosProveedor.map((p) => (
-                        <option key={p.id_producto} value={p.id_producto}>
-                          {p.nombre_producto}
-                          {p.nombre_marca ? ` (Marca: ${p.nombre_marca})` : ''}
-                          {p.nombre_linea ? ` [${p.nombre_linea}]` : ''}
+                  <div key={index} className={cStyles.lineRowCompra}>
+                    <div className={`${cStyles.fieldCell} ${cStyles.productoCell}`}>
+                      <span className={cStyles.mobileLabel}>Producto</span>
+                      <select
+                        className={styles.select}
+                        value={linea.id_producto}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          const prod = productos.find((p) => String(p.id_producto) === id);
+                          const factor = obtenerFactorUnidadCompra(prod, linea.unidad_compra);
+                          actualizarLinea(index, {
+                            id_producto: id,
+                            factor_conversion: String(factor),
+                            precio_costo_unitario:
+                              prod && (!linea.precio_costo_unitario || linea.precio_costo_unitario === '0')
+                                ? String(Number(prod.precio_compra) > 0 ? prod.precio_compra : prod.precio)
+                                : linea.precio_costo_unitario,
+                          });
+                        }}
+                        disabled={!form.id_proveedor}
+                      >
+                        <option value="">
+                          {!form.id_proveedor
+                            ? '— Selecciona un proveedor primero —'
+                            : productosProveedor.length === 0
+                            ? '— Proveedor sin productos asociados —'
+                            : 'Seleccionar producto'}
                         </option>
-                      ))}
-                    </select>
-                    <input
-                      className={styles.input}
-                      type="number"
-                      min="1"
-                      value={linea.cantidad_recibida}
-                      onChange={(e) => actualizarLinea(index, { cantidad_recibida: e.target.value })}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') e.preventDefault();
-                      }}
-                    />
-                    <input
-                      className={styles.input}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={linea.precio_costo_unitario}
-                      onChange={(e) => actualizarLinea(index, { precio_costo_unitario: e.target.value })}
-                      onKeyDown={(e) => {
-                        if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') e.preventDefault();
-                      }}
-                    />
-                    <span className={styles.money}>{formatearMoneda(subtotal)}</span>
-                    <button
-                      type="button"
-                      className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                      onClick={() => quitarLinea(index)}
-                      title="Quitar"
-                      disabled={form.detalles.length === 1}
-                    >
-                      <X size={15} />
-                    </button>
+                        {productosProveedor.map((p) => (
+                          <option key={p.id_producto} value={p.id_producto}>
+                            {p.nombre_producto}
+                            {p.nombre_marca ? ` (Marca: ${p.nombre_marca})` : ''}
+                            {p.nombre_linea ? ` [${p.nombre_linea}]` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={cStyles.fieldCell}>
+                      <span className={cStyles.mobileLabel}>Cantidad</span>
+                      <input
+                        className={styles.input}
+                        type="number"
+                        min="1"
+                        value={linea.cantidad_recibida}
+                        onChange={(e) => actualizarLinea(index, { cantidad_recibida: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') e.preventDefault();
+                        }}
+                      />
+                    </div>
+                    <div className={cStyles.fieldCell}>
+                      <span className={cStyles.mobileLabel}>Unidad / Presentación</span>
+                      <select
+                        className={styles.select}
+                        value={linea.unidad_compra}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__NUEVA__') {
+                            if (!prodActual) {
+                              showToast('Selecciona un producto primero para gestionar sus unidades.', 'error');
+                              return;
+                            }
+                            setUnidadesModalLinea({ index, producto: prodActual });
+                            return;
+                          }
+                          const factor = obtenerFactorUnidadCompra(prodActual, val);
+                          actualizarLinea(index, {
+                            unidad_compra: val,
+                            factor_conversion: String(factor),
+                          });
+                        }}
+                      >
+                        <optgroup label="Unidades Base (Fijas - No editables)">
+                          <option value="Unidad">Unidad (1 u.)</option>
+                          <option value="Media Docena">Media Docena (6 u.)</option>
+                          <option value="Docena">Docena (12 u.)</option>
+                        </optgroup>
+                        {unidadesOpcionalesProd.length > 0 && (
+                          <optgroup label="Presentaciones del Producto">
+                            {unidadesOpcionalesProd.map((u) => (
+                              <option key={u.nombre_unidad} value={u.nombre_unidad}>
+                                {u.nombre_unidad} ({u.cantidad_unidades} u.)
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {esPersonalizada && (
+                          <optgroup label="Personalizada">
+                            <option value={linea.unidad_compra}>{linea.unidad_compra}</option>
+                          </optgroup>
+                        )}
+                        <option value="__NUEVA__">+ Gestionar / nueva unidad...</option>
+                      </select>
+                    </div>
+                    <div className={cStyles.fieldCell}>
+                      <span className={cStyles.mobileLabel}>u. por presentación</span>
+                      <input
+                        className={styles.input}
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={linea.factor_conversion}
+                        disabled={unidadBloqueada}
+                        style={{
+                          backgroundColor: unidadBloqueada ? '#f1f5f9' : '#ffffff',
+                          color: unidadBloqueada ? '#64748b' : '#0f172a',
+                          fontWeight: unidadBloqueada ? 600 : 400,
+                        }}
+                        title={
+                          unidadBloqueada
+                            ? `🔒 ${linea.unidad_compra} es unidad base fija (${linea.factor_conversion} u.)`
+                            : `Unidades por 1 ${linea.unidad_compra} (Ingresarán ${totalUnidadesSueltas} u. al stock)`
+                        }
+                        onChange={(e) => actualizarLinea(index, { factor_conversion: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+' || e.key === '.')
+                            e.preventDefault();
+                        }}
+                      />
+                    </div>
+                    <div className={cStyles.fieldCell}>
+                      <span className={cStyles.mobileLabel}>Costo unit. (u.)</span>
+                      <input
+                        className={styles.input}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={linea.precio_costo_unitario}
+                        title="Costo por unidad suelta"
+                        onChange={(e) => actualizarLinea(index, { precio_costo_unitario: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') e.preventDefault();
+                        }}
+                      />
+                    </div>
+                    <div className={cStyles.subtotalCell}>
+                      <span className={cStyles.mobileLabel}>Subtotal</span>
+                      <span className={styles.money} title={`Ingresarán ${totalUnidadesSueltas} u. sueltas al stock`}>
+                        {formatearMoneda(subtotal)}
+                        {Number(linea.factor_conversion) > 1 && (
+                          <div style={{ fontSize: 10.5, color: 'var(--color-text-secondary)', fontWeight: 500 }}>
+                            +{totalUnidadesSueltas} u.
+                          </div>
+                        )}
+                      </span>
+                    </div>
+                    <div className={cStyles.removeBtnCell}>
+                      <button
+                        type="button"
+                        className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                        onClick={() => quitarLinea(index)}
+                        title="Quitar"
+                        disabled={form.detalles.length === 1}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -1030,30 +1199,45 @@ export const ComprasProveedor: React.FC = () => {
                   <tr>
                     <th>Producto</th>
                     <th className={styles.center}>Cantidad</th>
-                    <th className={styles.right}>Costo unit.</th>
+                    <th className={styles.center}>Unidad</th>
+                    <th className={styles.right}>Costo</th>
                     <th className={styles.right}>Subtotal</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(detalle.detalles ?? []).map((d, i) => (
-                    <tr key={d.id_detalle_compra ?? i}>
-                      <td className={styles.strong}>
-                        <div>{d.nombre_producto || `Producto #${d.id_producto}`}</div>
-                        {(d.nombre_marca || d.nombre_linea || d.codigo_barras) && (
-                          <div style={{ fontSize: 11, color: 'var(--color-text-muted)', fontWeight: 400, marginTop: 2 }}>
-                            {[d.codigo_barras ? `Cód: ${d.codigo_barras}` : null, d.nombre_marca, d.nombre_linea]
-                              .filter(Boolean)
-                              .join(' • ')}
-                          </div>
-                        )}
-                      </td>
-                      <td className={styles.center}>{d.cantidad_recibida}</td>
-                      <td className={`${styles.right} ${styles.money}`}>
-                        {formatearMoneda(d.precio_costo_unitario)}
-                      </td>
-                      <td className={`${styles.right} ${styles.money}`}>{formatearMoneda(d.subtotal)}</td>
-                    </tr>
-                  ))}
+                  {(detalle.detalles ?? []).map((d, i) => {
+                    const factor = Math.max(1, Number(d.factor_conversion ?? 1));
+                    const unidadesTotales = Number(d.unidades_totales ?? d.cantidad_recibida * factor);
+                    return (
+                      <tr key={d.id_detalle_compra ?? i}>
+                        <td className={styles.strong}>
+                          <div>{d.nombre_producto || `Producto #${d.id_producto}`}</div>
+                          {(d.nombre_marca || d.nombre_linea || d.codigo_barras) && (
+                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', fontWeight: 400, marginTop: 2 }}>
+                              {[d.codigo_barras ? `Cód: ${d.codigo_barras}` : null, d.nombre_marca, d.nombre_linea]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className={styles.center}>{d.cantidad_recibida}</td>
+                        <td className={styles.center}>
+                          <span className={`${styles.pill} ${styles.pillNeutral}`}>
+                            {d.unidad_compra || 'Unidad'}
+                          </span>
+                          {factor > 1 && (
+                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                              {unidadesTotales} u. sueltas
+                            </div>
+                          )}
+                        </td>
+                        <td className={`${styles.right} ${styles.money}`}>
+                          {formatearMoneda(d.precio_costo_unitario)}
+                        </td>
+                        <td className={`${styles.right} ${styles.money}`}>{formatearMoneda(d.subtotal)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1159,6 +1343,26 @@ export const ComprasProveedor: React.FC = () => {
           </>
         )}
       </Modal>
+      <ProductoUnidadesModal
+        open={unidadesModalLinea !== null}
+        producto={unidadesModalLinea?.producto ?? null}
+        onClose={() => setUnidadesModalLinea(null)}
+        onGuardado={(productoActualizado, ultimaUnidad) => {
+          setProductos((prev) =>
+            prev.map((p) =>
+              p.id_producto === productoActualizado.id_producto ? productoActualizado : p,
+            ),
+          );
+          if (unidadesModalLinea && ultimaUnidad) {
+            actualizarLinea(unidadesModalLinea.index, {
+              unidad_compra: ultimaUnidad.nombre_unidad,
+              factor_conversion: ultimaUnidad.cantidad_unidades,
+            });
+          }
+          showToast('Unidades del producto actualizadas.');
+        }}
+        onError={(mensaje) => showToast(mensaje, 'error')}
+      />
     </main>
   );
 };

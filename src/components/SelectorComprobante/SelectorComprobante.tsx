@@ -68,7 +68,7 @@ export const SelectorComprobante: React.FC<Props> = ({
         <div className={styles.areaSubida}>
           <div className={styles.cargando}>
             <Loader2 className="animate-spin" size={20} />
-            <span>Subiendo archivo a Supabase Storage...</span>
+            <span>Subiendo comprobante...</span>
           </div>
         </div>
       ) : urlActual ? (
@@ -82,7 +82,9 @@ export const SelectorComprobante: React.FC<Props> = ({
               className={styles.enlaceArchivo}
               title="Abrir comprobante"
             >
-              Comprobante adjuntado
+              {urlActual.startsWith('/api/storage/')
+                ? 'Comprobante adjuntado (Respaldo MinIO)'
+                : 'Comprobante adjuntado'}
             </a>
           </div>
           <div className={styles.accionesCargado}>

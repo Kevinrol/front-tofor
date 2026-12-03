@@ -77,5 +77,6 @@ export const api = {
   patch: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     request<T>('PATCH', endpoint, data),
 
-  delete: <T = unknown>(endpoint: string): Promise<T> => request<T>('DELETE', endpoint),
+  delete: <T = unknown>(endpoint: string, data?: unknown): Promise<T> =>
+    request<T>('DELETE', endpoint, data),
 };

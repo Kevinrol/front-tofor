@@ -1,25 +1,47 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, RefreshCw, ArrowUpCircle, ArrowDownCircle, Equal } from 'lucide-react';
+import {
+  Loader2,
+  RefreshCw,
+  ArrowUpCircle,
+  ArrowDownCircle,
+  Equal,
+} from 'lucide-react';
 import { Modal } from '../Modal/Modal';
-import { Producto, TipoAjusteStock, productosService } from '../../services/productos.service';
-import { bloquearTeclasNoNumericas, sanitizarEntero } from '../../utils/validacion';
+import {
+  Producto,
+  TipoAjusteStock,
+  productosService,
+} from '../../services/productos.service';
+import {
+  bloquearTeclasNoNumericas,
+  sanitizarEntero,
+} from '../../utils/validacion';
 import modalStyles from './AjusteStockModal.module.css';
 import crudStyles from '../../styles/crud.module.css';
 
 export interface AjusteStockModalProps {
   producto: Producto | null;
+  usuarioId?: number | null;
   onClose: () => void;
   onGuardado: (producto: Producto) => void;
 }
 
+const PLACEHOLDER_MOTIVO: Record<TipoAjusteStock, string> = {
+  ENTRADA: 'Ej: Sobrante en conteo físico, devolución sin nota',
+  SALIDA: 'Ej: Merma, producto dañado o vencido',
+  FIJAR: 'Ej: Corrección tras conteo físico',
+};
+
 export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
   producto,
+  usuarioId,
   onClose,
   onGuardado,
 }) => {
   const [tipo, setTipo] = useState<TipoAjusteStock>('ENTRADA');
   const [cantidad, setCantidad] = useState('1');
   const [motivo, setMotivo] = useState('');
+  const [motivoTocado, setMotivoTocado] = useState(false);
   const [errorCantidad, setErrorCantidad] = useState<string | undefined>();
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -29,6 +51,7 @@ export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
     setTipo('ENTRADA');
     setCantidad('1');
     setMotivo('');
+    setMotivoTocado(false);
     setErrorCantidad(undefined);
     setErrorEnvio(null);
     setSaving(false);
@@ -47,13 +70,12 @@ export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
         ? anterior - cantidadNum
         : cantidadNum;
 
-  const esSalidaInsuficiente = tipo === 'SALIDA' && cantRes.valido && resultante < 0;
-  const motivoFaltante = tipo !== 'ENTRADA' && !motivo.trim();
+  const esSalidaInsuficiente =
+    tipo === 'SALIDA' && cantRes.valido && resultante < 0;
+  const motivoFaltante = !motivo.trim();
 
   const formularioValido =
-    cantRes.valido &&
-    !esSalidaInsuficiente &&
-    !motivoFaltante;
+    cantRes.valido && !esSalidaInsuficiente && !motivoFaltante;
 
   const handleCantidadChange = (valor: string) => {
     const res = sanitizarEntero(valor, false);
@@ -64,16 +86,21 @@ export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
 
   const handleConfirmar = async (event: React.FormEvent) => {
     event.preventDefault();
+    setMotivoTocado(true);
     if (!producto.id_producto || !formularioValido) return;
 
     setSaving(true);
     setErrorEnvio(null);
     try {
-      const actualizado = await productosService.ajustarStock(producto.id_producto, {
-        tipo,
-        cantidad: cantidadNum,
-        ...(tipo !== 'ENTRADA' ? { motivo: motivo.trim() } : {}),
-      });
+      const actualizado = await productosService.ajustarStock(
+        producto.id_producto,
+        {
+          tipo,
+          cantidad: cantidadNum,
+          motivo: motivo.trim(),
+          ...(usuarioId != null ? { id_usuario: usuarioId } : {}),
+        },
+      );
       onGuardado(actualizado);
     } catch (err) {
       setErrorEnvio(
@@ -123,7 +150,9 @@ export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
         noValidate
       >
         <div className={modalStyles.productoInfo}>
-          <span className={modalStyles.productoNombre}>{producto.nombre_producto}</span>
+          <span className={modalStyles.productoNombre}>
+            {producto.nombre_producto}
+          </span>
           <span className={modalStyles.productoStock}>
             Stock actual: <strong>{anterior} u.</strong>
           </span>
@@ -199,31 +228,40 @@ export const AjusteStockModal: React.FC<AjusteStockModalProps> = ({
           )}
         </div>
 
-        {tipo !== 'ENTRADA' && (
-          <div className={crudStyles.field}>
-            <label className={crudStyles.fieldLabel} htmlFor="ajuste-motivo">
-              Motivo <span className={crudStyles.requiredMark}>*</span>
-            </label>
-            <input
-              id="ajuste-motivo"
-              className={`${crudStyles.input} ${
-                motivoFaltante && motivo !== '' ? crudStyles.inputError : ''
-              }`}
-              type="text"
-              value={motivo}
-              placeholder="Ej: Merma, conteo físico, corrección"
-              onChange={(e) => {
-                setMotivo(e.target.value);
-                setErrorEnvio(null);
-              }}
-            />
-            {motivoFaltante && (
-              <span className={crudStyles.fieldError}>
-                El motivo es obligatorio para {tipo === 'SALIDA' ? 'salidas' : 'fijar valor'}.
-              </span>
-            )}
-          </div>
-        )}
+        <div className={crudStyles.field}>
+          <label className={crudStyles.fieldLabel} htmlFor="ajuste-motivo">
+            Motivo del ajuste <span className={crudStyles.requiredMark}>*</span>
+          </label>
+          <input
+            id="ajuste-motivo"
+            className={`${crudStyles.input} ${
+              motivoTocado && motivoFaltante ? crudStyles.inputError : ''
+            }`}
+            type="text"
+            maxLength={255}
+            value={motivo}
+            placeholder={PLACEHOLDER_MOTIVO[tipo]}
+            onBlur={() => setMotivoTocado(true)}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              setErrorEnvio(null);
+            }}
+          />
+          <span className={crudStyles.hint}>
+            Quedará registrado en el historial de movimientos del producto.
+          </span>
+          {motivoTocado && motivoFaltante && (
+            <span className={crudStyles.fieldError}>
+              El motivo es obligatorio para{' '}
+              {tipo === 'ENTRADA'
+                ? 'entradas manuales'
+                : tipo === 'SALIDA'
+                  ? 'salidas'
+                  : 'fijar valor'}
+              .
+            </span>
+          )}
+        </div>
 
         <div
           className={`${modalStyles.preview} ${

@@ -1,5 +1,6 @@
 .header {
   height: 80px;
+  flex-shrink: 0;
   background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border-subtle);
   display: flex;
@@ -7,18 +8,22 @@
   justify-content: space-between;
   padding: 0 32px;
   gap: 24px;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .brandInfo {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .titleRow {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .mainTitle {
@@ -27,6 +32,10 @@
   color: var(--color-text-heading);
   letter-spacing: -0.5px;
   line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .seasonBadge {
@@ -45,12 +54,17 @@
   font-size: 12.5px;
   color: var(--color-text-secondary);
   font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .actionsGroup {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 /* Currency selector */
@@ -181,6 +195,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
   animation: fadeInDown 0.15s ease-out;
 }
 
@@ -228,6 +244,8 @@
 
 .dropdownBody {
   max-height: 320px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 0;
 }
@@ -371,6 +389,7 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color var(--transition-fast);
+  min-width: 0;
 }
 
 .userProfile:hover {
@@ -380,6 +399,7 @@
 .userAvatar {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 50%;
   background-color: var(--color-dark);
   color: var(--color-white);
@@ -395,25 +415,160 @@
   display: flex;
   flex-direction: column;
   line-height: 1.2;
+  min-width: 0;
 }
 
 .userName {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--color-text-heading);
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .userRole {
   font-size: 11.5px;
   color: var(--color-text-secondary);
   font-weight: 400;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 900px) {
-  .searchContainer {
-    width: 200px;
+/* --------------------------------------------------------------------------
+   Responsive
+   -------------------------------------------------------------------------- */
+
+/* Laptops pequeñas / tablets horizontales */
+@media (max-width: 1100px) {
+  .header {
+    padding: 0 24px;
+    gap: 18px;
   }
+
+  .subtitle {
+    font-size: 12px;
+  }
+
+  .userName,
+  .userRole {
+    max-width: 130px;
+  }
+}
+
+/* Tablets */
+@media (max-width: 900px) {
+  .header {
+    height: 72px;
+    padding: 0 20px;
+    gap: 16px;
+  }
+
   .subtitle {
     display: none;
+  }
+
+  .mainTitle {
+    font-size: 20px;
+  }
+
+  .actionsGroup {
+    gap: 12px;
+  }
+
+  .notificationBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .userName,
+  .userRole {
+    max-width: 110px;
+  }
+}
+
+/* Móviles: se oculta nombre/rol y queda solo el avatar */
+@media (max-width: 560px) {
+  .header {
+    height: 64px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .mainTitle {
+    font-size: 18px;
+  }
+
+  .actionsGroup {
+    gap: 10px;
+  }
+
+  .notificationBtn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .userProfile {
+    padding: 0;
+    gap: 0;
+  }
+
+  .userAvatar {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .userDetails {
+    display: none;
+  }
+
+  /* El dropdown se ancla al viewport para no salirse de la pantalla */
+  .dropdownMenu {
+    position: fixed;
+    top: calc(64px + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - 96px);
+    max-height: calc(100dvh - 96px);
+  }
+
+  .dropdownBody {
+    max-height: none;
+  }
+}
+
+/* Móviles pequeños */
+@media (max-width: 380px) {
+  .header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .mainTitle {
+    font-size: 17px;
+    letter-spacing: -0.3px;
+  }
+
+  .dropdownMenu {
+    left: 8px;
+    right: 8px;
+  }
+
+  .dropdownHeader {
+    padding: 12px;
+  }
+
+  .alertItem {
+    padding: 10px 12px;
+  }
+
+  .dropdownFooter {
+    padding: 10px;
   }
 }

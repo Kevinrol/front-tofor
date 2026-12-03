@@ -1,0 +1,140 @@
+.cardsGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.productCard {
+  /* Hereda borde naranja y estructura base de styles.itemCard en crud.module.css */
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding-bottom: 8px;
+}
+
+.cardTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text-heading);
+  word-break: break-word;
+}
+
+.cardCode {
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.cardBadges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cardRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.cardRowLabel {
+  color: var(--color-text-secondary);
+}
+
+.cardRowValue {
+  color: var(--color-text-heading);
+  font-weight: 500;
+  text-align: right;
+}
+
+.cardPrices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-sm);
+  margin-top: 2px;
+}
+
+.priceBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.priceLabel {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.priceValue {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text-heading);
+}
+
+.priceMuted {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.cardActionMain {
+  flex: 1;
+  justify-content: center;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.cardActionIcon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .cardsGrid {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .productCard {
+    padding: 12px;
+  }
+
+  .cardActions {
+    gap: 6px;
+  }
+}

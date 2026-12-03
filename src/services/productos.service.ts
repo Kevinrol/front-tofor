@@ -47,7 +47,21 @@ export type TipoAjusteStock = 'ENTRADA' | 'SALIDA' | 'FIJAR';
 export interface AjusteStockPayload {
   tipo: TipoAjusteStock;
   cantidad: number;
-  motivo?: string;
+  motivo: string;
+  id_usuario?: number;
+}
+
+export interface MovimientoStock {
+  id_movimiento: number;
+  id_producto: number;
+  tipo: TipoAjusteStock;
+  cantidad: number;
+  stock_anterior: number;
+  stock_nuevo: number;
+  motivo: string;
+  id_usuario?: number | null;
+  nombre_usuario?: string | null;
+  fecha: string;
 }
 
 export const productosService = {
@@ -57,6 +71,9 @@ export const productosService = {
   getBajoStock: () => api.get<Producto[]>('/productos/bajo-stock'),
 
   getOne: (id: number) => api.get<Producto>(`/productos/${id}`),
+
+  getMovimientos: (id: number) =>
+    api.get<MovimientoStock[]>(`/productos/${id}/movimientos`),
 
   create: (data: ProductoPayload) => api.post<Producto>('/productos', data),
 

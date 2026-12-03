@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Send, Undo2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Send, Undo2 } from 'lucide-react';
 import styles from '../../styles/crud.module.css';
 import { Modal } from '../../components/Modal/Modal';
 import { PedidoProveedor } from '../../services/pedidos-proveedor.service';
@@ -85,6 +85,42 @@ export const PedidoDetalleModal: React.FC<PedidoDetalleModalProps> = ({
             )}
           </div>
 
+          {detalle.estado_pedido !== 'Cancelado' &&
+            (() => {
+              const lineasFaltantes = (detalle.detalles ?? []).filter(
+                (d) => (d.cantidad_pendiente ?? Math.max(0, d.cantidad_solicitada - (d.cantidad_recibida ?? 0))) > 0,
+              );
+              const totalUnidadesFaltantes = lineasFaltantes.reduce(
+                (acc, d) =>
+                  acc + (d.cantidad_pendiente ?? Math.max(0, d.cantidad_solicitada - (d.cantidad_recibida ?? 0))),
+                0,
+              );
+              if (lineasFaltantes.length === 0) return null;
+              return (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    marginBottom: '12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    color: '#92400e',
+                    fontSize: '0.84rem',
+                    fontWeight: 500,
+                  }}
+                >
+                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                  <span>
+                    Faltan por recibir <strong>{totalUnidadesFaltantes}</strong> unidad(es) en{' '}
+                    <strong>{lineasFaltantes.length}</strong> producto(s) (resaltados abajo).
+                  </span>
+                </div>
+              );
+            })()}
+
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -103,14 +139,28 @@ export const PedidoDetalleModal: React.FC<PedidoDetalleModalProps> = ({
                 {(detalle.detalles ?? []).map((d, i) => {
                   const recibida = d.cantidad_recibida ?? 0;
                   const pendiente = d.cantidad_pendiente ?? Math.max(0, d.cantidad_solicitada - recibida);
+                  const tieneFaltante = pendiente > 0 && detalle.estado_pedido !== 'Cancelado';
                   return (
-                    <tr key={d.id_detalle_pedido ?? i}>
+                    <tr
+                      key={d.id_detalle_pedido ?? i}
+                      style={tieneFaltante ? { backgroundColor: '#fffbeb' } : undefined}
+                    >
                       <td className={styles.strong}>
                         {d.nombre_producto || `Producto #${d.id_producto}`}
                       </td>
                       <td className={styles.center}>{d.cantidad_solicitada}</td>
                       <td className={styles.center}>{recibida}</td>
-                      <td className={styles.center}>{pendiente}</td>
+                      <td className={styles.center}>
+                        {pendiente === 0 ? (
+                          <span className={`${styles.pill} ${styles.pillSuccess}`}>
+                            <CheckCircle2 size={12} /> Completo
+                          </span>
+                        ) : (
+                          <span className={`${styles.pill} ${styles.pillWarning}`}>
+                            {pendiente} pend.
+                          </span>
+                        )}
+                      </td>
                       <td>
                         {d.unidad_venta}
                         {(d.factor_conversion ?? 1) > 1
